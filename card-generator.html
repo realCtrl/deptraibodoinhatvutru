@@ -1,0 +1,259 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2867
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\paperw11900\paperh16840\margl1440\margr1440\vieww40920\viewh24340\viewkind0
+\pard\tx566\tx1133\tx1700\tx2267\tx2834\tx3401\tx3968\tx4535\tx5102\tx5669\tx6236\tx6803\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 <!doctype html>\
+<html lang="en">\
+<head>\
+  <meta charset="utf-8" />\
+  <title>Card Generator</title>\
+  <meta name="viewport" content="width=device-width,initial-scale=1" />\
+  <style>\
+    body \{ font-family: Arial, Helvetica, sans-serif; background:#f2f7fb; margin:0; padding:16px; \}\
+    .container\{ max-width:1100px; margin:0 auto; display:flex; gap:16px; flex-wrap:wrap; \}\
+    .left\{ flex:1 1 420px; min-width:320px; \}\
+    .right\{ width:540px; \}\
+    label\{ display:block; margin:8px 0 4px; font-weight:600; color:#124; \}\
+    input[type="text"], textarea \{ width:100%; padding:8px; border:1px solid #bcd; border-radius:6px; box-sizing:border-box; \}\
+    textarea\{ min-height:100px; resize:vertical; \}\
+    .btn\{ display:inline-block; padding:10px 14px; background:#1e7fe3; color:white; border-radius:8px; border:none; cursor:pointer; margin-top:8px; \}\
+    .btn.secondary\{ background:#6aa0d9; \}\
+    #canvas-wrapper\{ background:#ddd; border-radius:8px; padding:10px; text-align:center; \}\
+    canvas\{ border:1px solid rgba(0,0,0,0.12); border-radius:4px; background:white; \}\
+    .hint\{ font-size:13px; color:#556; margin-top:6px; \}\
+    .row\{ display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap;\}\
+    .small\{ width:120px; \}\
+  </style>\
+</head>\
+<body>\
+  <h2>Card Generator (static HTML) \'97 upload photo, edit text, download PNG</h2>\
+  <div class="container">\
+    <div class="left">\
+      <label>Admin: Upload or set Template Background (optional)</label>\
+      <input type="file" id="bgUpload" accept="image/*" />\
+      <p class="hint">If admin provides a template, upload it here and click <b>Use Background</b>. Or replace the default file referenced in code.</p>\
+\
+      <label>Upload your Photo</label>\
+      <input type="file" id="photoUpload" accept="image/*" />\
+\
+      <label>Role / Title</label>\
+      <input id="titleInput" type="text" placeholder="Ch\uc0\u7913 c v\u7909  / Role" />\
+\
+      <label>Name</label>\
+      <input id="nameInput" type="text" placeholder="H\uc0\u7885  v\'e0 t\'ean / Name" />\
+\
+      <label>Message</label>\
+      <textarea id="msgInput" placeholder="L\uc0\u7901 i nh\u7855 n..."></textarea>\
+\
+      <div class="row">\
+        <button class="btn" id="addTextBtn">Add Text Boxes</button>\
+        <button class="btn secondary" id="useBgBtn">Use Background</button>\
+        <button class="btn" id="downloadBtn">Download PNG</button>\
+      </div>\
+\
+      <p class="hint">Usage: upload a background (admin) or use provided default, then upload photo. Drag/resize the photo on canvas. Click the text boxes to edit. When ready, click Download PNG.</p>\
+    </div>\
+\
+    <div class="right">\
+      <div id="canvas-wrapper">\
+        <canvas id="cardCanvas" width="1024" height="576"></canvas>\
+      </div>\
+      <p class="hint">Canvas size is 1024\'d7576 (landscape). You can change width/height in code for different templates.</p>\
+    </div>\
+  </div>\
+\
+  <!-- Fabric.js from CDN -->\
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.0/fabric.min.js"></script>\
+  <script>\
+    // --- Configuration ---\
+    const CANVAS_WIDTH = 1024;\
+    const CANVAS_HEIGHT = 576;\
+\
+    // Default background \'97 admin can replace this file on server or upload using UI\
+    const DEFAULT_BG = 'template.png'; // if you host a template image, name it template.png or change this path\
+\
+    // --- Init fabric canvas ---\
+    const canvas = new fabric.Canvas('cardCanvas', \{\
+      width: CANVAS_WIDTH, height: CANVAS_HEIGHT,\
+      preserveObjectStacking: true,\
+      backgroundColor: '#eaf5ff'\
+    \});\
+\
+    // helper to center object\
+    function centerAndScale(obj, w, h) \{\
+      obj.set(\{\
+        left: (CANVAS_WIDTH - w) / 2,\
+        top: (CANVAS_HEIGHT - h) / 2\
+      \});\
+      obj.setCoords();\
+    \}\
+\
+    // load default background (if exists)\
+    function loadBackground(url) \{\
+      fabric.Image.fromURL(url, img => \{\
+        // scale to cover canvas\
+        const scale = Math.max(CANVAS_WIDTH / img.width, CANVAS_HEIGHT / img.height);\
+        img.scale(scale);\
+        img.set(\{ selectable: false, evented: false, left: 0, top: 0, originX: 'left', originY: 'top' \});\
+        canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas));\
+      \}, \{ crossOrigin: 'anonymous' \});\
+    \}\
+\
+    // attempt to load default background; if missing, canvas will stay with background color\
+    loadBackground(DEFAULT_BG);\
+\
+    // Admin background upload\
+    document.getElementById('bgUpload').addEventListener('change', function(e)\{\
+      const f = e.target.files[0];\
+      if(!f) return;\
+      const url = URL.createObjectURL(f);\
+      loadBackground(url);\
+      // keep object URL until user clicks Use Background (so admin can preview)\
+      // We'll set background when clicking Use Background to finalize\
+      window.__bg_preview_url = url;\
+    \});\
+\
+    document.getElementById('useBgBtn').addEventListener('click', function()\{\
+      if(window.__bg_preview_url)\{\
+        // set as actual background (already previewed, but ensure same)\
+        loadBackground(window.__bg_preview_url);\
+        alert('Background set.');\
+      \} else \{\
+        // fallback to default\
+        loadBackground(DEFAULT_BG);\
+        alert('Default background loaded (no uploaded file).');\
+      \}\
+    \});\
+\
+    // Photo upload handler\
+    document.getElementById('photoUpload').addEventListener('change', function(e)\{\
+      const f = e.target.files[0];\
+      if(!f) return;\
+      const url = URL.createObjectURL(f);\
+      fabric.Image.fromURL(url, img => \{\
+        // constrain photo size for convenience\
+        const maxW = CANVAS_WIDTH * 0.28;   // left area roughly 28%\
+        const maxH = CANVAS_HEIGHT * 0.7;\
+        const scale = Math.min(maxW / img.width, maxH / img.height, 1);\
+        img.scale(scale);\
+        // position default on left area\
+        img.set(\{ left: 30, top: 60, cornerStyle: 'circle', borderColor: '#1e90ff', cornerColor: '#fff', cornerStrokeColor: '#1e90ff' \});\
+        img.set('selectable', true);\
+        img.set('hasRotatingPoint', true);\
+        canvas.add(img);\
+        canvas.setActiveObject(img);\
+      \}, \{ crossOrigin: 'anonymous' \});\
+    \});\
+\
+    // Add editable text boxes (name, title, message)\
+    document.getElementById('addTextBtn').addEventListener('click', function()\{\
+      // title (role)\
+      const titleTxt = new fabric.Textbox(document.getElementById('titleInput').value || 'Ch\uc0\u7913 c v\u7909 ', \{\
+        left: CANVAS_WIDTH * 0.42,\
+        top: 160,\
+        width: CANVAS_WIDTH * 0.52,\
+        fontSize: 20,\
+        fill: '#08385a',\
+        fontWeight: '600',\
+        editable: true\
+      \});\
+      // name\
+      const nameTxt = new fabric.Textbox(document.getElementById('nameInput').value || 'H\uc0\u7885  v\'e0 t\'ean', \{\
+        left: CANVAS_WIDTH * 0.42,\
+        top: 110,\
+        width: CANVAS_WIDTH * 0.52,\
+        fontSize: 28,\
+        fill: '#012b4a',\
+        fontWeight: '700'\
+      \});\
+      // message\
+      const msgTxt = new fabric.Textbox(document.getElementById('msgInput').value || 'L\uc0\u7901 i nh\u7855 n...', \{\
+        left: CANVAS_WIDTH * 0.42,\
+        top: 220,\
+        width: CANVAS_WIDTH * 0.52,\
+        fontSize: 24,\
+        fill: '#052c4a',\
+        fontStyle: 'italic'\
+      \});\
+\
+      // Make texts selectable/editable\
+      [titleTxt, nameTxt, msgTxt].forEach(t=>\{\
+        t.set(\{ borderColor: '#1e90ff', cornerColor: '#fff', cornerStyle: 'circle' \});\
+        t.setControlsVisibility(\{ mt:false, mb:false, ml:false, mr:false, bl:false, br:false, tl:false, tr:false, mtr:true \});\
+        canvas.add(t);\
+      \});\
+\
+      canvas.setActiveObject(nameTxt);\
+      canvas.renderAll();\
+    \});\
+\
+    // If user edits the form fields directly and wants to update existing textbox objects,\
+    // provide a simple helper that updates the first text objects found.\
+    function updateTextFromInputs()\{\
+      const objs = canvas.getObjects('textbox');\
+      if(!objs || objs.length === 0) return;\
+      // heuristic: name first, title second, message third (based on y positions)\
+      objs.sort((a,b)=>a.top - b.top);\
+      if(objs[0]) objs[0].text = document.getElementById('nameInput').value || objs[0].text;\
+      if(objs[1]) objs[1].text = document.getElementById('titleInput').value || objs[1].text;\
+      if(objs[2]) objs[2].text = document.getElementById('msgInput').value || objs[2].text;\
+      canvas.renderAll();\
+    \}\
+\
+    document.getElementById('nameInput').addEventListener('input', updateTextFromInputs);\
+    document.getElementById('titleInput').addEventListener('input', updateTextFromInputs);\
+    document.getElementById('msgInput').addEventListener('input', updateTextFromInputs);\
+\
+    // Download button \'97 export to PNG\
+    document.getElementById('downloadBtn').addEventListener('click', function()\{\
+      // Deselect active object to hide selection box\
+      canvas.discardActiveObject();\
+      canvas.renderAll();\
+\
+      // Get data URL\
+      const dataURL = canvas.toDataURL(\{ format: 'png', quality: 1.0 \});\
+      // create download link\
+      const link = document.createElement('a');\
+      link.href = dataURL;\
+      link.download = 'card.png';\
+      document.body.appendChild(link);\
+      link.click();\
+      document.body.removeChild(link);\
+    \});\
+\
+    // Handy: double-click to edit text (fabric doesn't provide by default on Textbox)\
+    canvas.on('mouse:dblclick', function (opt) \{\
+      const target = opt.target;\
+      if (target && target.type === 'textbox') \{\
+        target.enterEditing();\
+        target.selectAll();\
+      \}\
+    \});\
+\
+    // Make canvas responsive-ish while maintaining aspect ratio: scale CSS but keep data size\
+    function resizeCanvasDisplay()\{\
+      const wrapper = document.getElementById('canvas-wrapper');\
+      const maxWidth = Math.min(window.innerWidth - 80, 540);\
+      const scale = maxWidth / CANVAS_WIDTH;\
+      const canvasEl = canvas.getElement();\
+      canvasEl.style.width = (CANVAS_WIDTH * scale) + 'px';\
+      canvasEl.style.height = (CANVAS_HEIGHT * scale) + 'px';\
+    \}\
+    window.addEventListener('resize', resizeCanvasDisplay);\
+    resizeCanvasDisplay();\
+\
+    // Tips for admin: if you want a fixed template with "photo slot" you can add a guide rectangle (non-selectable)\
+    // Example (uncomment to show placeholder area for photo):\
+    /*\
+    const guide = new fabric.Rect(\{\
+      left: 20, top: 60, width: CANVAS_WIDTH*0.28, height: CANVAS_HEIGHT*0.7,\
+      fill: 'rgba(255,255,255,0.0)', stroke: 'rgba(30,126,255,0.4)', selectable:false, evented:false\
+    \});\
+    canvas.add(guide);\
+    */\
+  </script>\
+</body>\
+</html>}
